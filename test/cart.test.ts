@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { NoDeliveryAddressError, ShopCart } from "../src/cart.js";
+import {
+  NoDefaultAddressError,
+  NoDeliveryAddressError,
+  ShopCart,
+} from "../src/cart.js";
 import type { StoredSession } from "../src/session-store.js";
 import { ShopApiClient } from "../src/shop-api-client.js";
-import { withFakeFetch } from "./fake-fetch.js";
+import { withFakeFetch, withFakeFetchByEndpoint } from "./fake-fetch.js";
 
 function randomSession(overrides: Partial<StoredSession> = {}): StoredSession {
   return {
@@ -11,8 +15,21 @@ function randomSession(overrides: Partial<StoredSession> = {}): StoredSession {
     name: "Testuser",
     surname: "Testovich",
     addressId: Math.floor(Math.random() * 1000000),
-    lat: 40.10000,
-    lng: 44.400000,
+    lat: 40.1,
+    lng: 44.4,
+    ...overrides,
+  };
+}
+
+function randomAddress(overrides: Record<string, unknown> = {}) {
+  return {
+    id: Math.floor(Math.random() * 1000000),
+    lat: 40.1 + Math.random() / 10,
+    lng: 44.4 + Math.random() / 10,
+    street: "Երևան, Զաքյան 3",
+    city: "Երևան",
+    title: "տուն",
+    isDefault: true,
     ...overrides,
   };
 }
@@ -69,12 +86,70 @@ describe("ShopCart.addByCount", () => {
     expect(requests[0]?.body).toMatchObject({ addressId: explicitAddressId });
   });
 
-  it("throws NoDeliveryAddressError when neither an explicit nor a session address is available", async () => {
-    const cart = new ShopCart(
-      new ShopApiClient(null),
-      randomSession({ addressId: null }),
+  it("falls back to the account default address when none is given", async () => {
+    const defaultAddressId = Math.floor(Math.random() * 1000000);
+    const requests = await withFakeFetchByEndpoint(
+      (url) =>
+        url.endsWith("/api/Address/GetAll")
+          ? {
+              success: true,
+              data: {
+                addresses: [
+                  randomAddress({ id: defaultAddressId + 1, isDefault: false }),
+                  randomAddress({ id: defaultAddressId, isDefault: true }),
+                ],
+              },
+              messages: [],
+            }
+          : { success: true, data: true, messages: [] },
+      async (requests) => {
+        const cart = new ShopCart(
+          new ShopApiClient(null),
+          randomSession({ addressId: null }),
+        );
+        await cart.addByCount(1, 1);
+        return requests;
+      },
     );
-    await expect(cart.addByCount(1, 1)).rejects.toThrow(NoDeliveryAddressError);
+    expect(
+      requests.find((request) => request.url.endsWith("/api/Cart/UpdateItems"))
+        ?.body,
+      "the cart update was not sent to the account default address",
+    ).toMatchObject({ addressId: defaultAddressId });
+  });
+
+  it("throws NoDeliveryAddressError when the account has no saved addresses", async () => {
+    const outcome = withFakeFetch(
+      { success: true, data: { addresses: [] }, messages: [] },
+      () =>
+        new ShopCart(
+          new ShopApiClient(null),
+          randomSession({ addressId: null }),
+        ).addByCount(1, 1),
+    );
+    await expect(
+      outcome,
+      "an account without addresses did not fail with NoDeliveryAddressError",
+    ).rejects.toThrow(NoDeliveryAddressError);
+  });
+
+  it("throws NoDefaultAddressError when no saved address is marked default", async () => {
+    const outcome = withFakeFetch(
+      {
+        success: true,
+        data: { addresses: [randomAddress({ isDefault: false })] },
+        messages: [],
+      },
+      () =>
+        new ShopCart(
+          new ShopApiClient(null),
+          randomSession({ addressId: null }),
+        ).addByCount(1, 1),
+    );
+    await expect(
+      outcome,
+      "an account without a default address did not fail with NoDefaultAddressError",
+    ).rejects.toThrow(NoDefaultAddressError);
   });
 });
 

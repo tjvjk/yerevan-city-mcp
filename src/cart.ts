@@ -1,3 +1,4 @@
+import { Addresses } from "./addresses.js";
 import type { StoredSession } from "./session-store.js";
 import type { ShopApiClient } from "./shop-api-client.js";
 import type { Cart, CartItem } from "./types.js";
@@ -27,10 +28,26 @@ interface RawCart {
   } | null;
 }
 
+/**
+ * Thrown when a cart call needs a delivery address but the account has none
+ * saved on yerevan-city.am.
+ */
 export class NoDeliveryAddressError extends Error {
   constructor() {
     super(
-      "The account has no saved delivery address, call list_addresses first and pass an addressId",
+      "The account has no saved delivery address, add one on yerevan-city.am first",
+    );
+  }
+}
+
+/**
+ * Thrown when no addressId is given and none of the account's saved
+ * addresses is marked as default, so the delivery address is ambiguous.
+ */
+export class NoDefaultAddressError extends Error {
+  constructor(count: number) {
+    super(
+      `None of the account's ${count} saved addresses is marked default, call list_addresses and pass an addressId`,
     );
   }
 }
@@ -80,7 +97,7 @@ export class ShopCart {
   }
 
   async contents(addressId?: number): Promise<Cart> {
-    const resolvedAddressId = this.resolveAddressId(addressId);
+    const resolvedAddressId = await this.resolveAddressId(addressId);
     const raw = await this.client.post<RawCart>("/api/Cart/GetCartItems", {
       addressId: resolvedAddressId,
       lat: this.session.lat,
@@ -110,7 +127,7 @@ export class ShopCart {
     addressId: number | undefined,
   ): Promise<void> {
     await this.client.post<boolean>("/api/Cart/UpdateItems", {
-      addressId: this.resolveAddressId(addressId),
+      addressId: await this.resolveAddressId(addressId),
       id: productId,
       weight,
       quantity,
@@ -123,10 +140,17 @@ export class ShopCart {
     });
   }
 
-  private resolveAddressId(addressId: number | undefined): number {
-    const resolved = addressId ?? this.session.addressId;
-    if (resolved === null) throw new NoDeliveryAddressError();
-    return resolved;
+  private async resolveAddressId(
+    addressId: number | undefined,
+  ): Promise<number> {
+    const explicit = addressId ?? this.session.addressId;
+    if (explicit !== null) return explicit;
+    const addresses = await new Addresses(this.client).all();
+    if (addresses.length === 0) throw new NoDeliveryAddressError();
+    const fallback = addresses.find((address) => address.isDefault);
+    if (fallback === undefined)
+      throw new NoDefaultAddressError(addresses.length);
+    return fallback.id;
   }
 }
 
