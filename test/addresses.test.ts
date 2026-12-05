@@ -10,8 +10,8 @@ describe("Addresses", () => {
       addresses: [
         {
           id,
-          lat: 40.10000,
-          lng: 44.400000,
+          lat: 40.1,
+          lng: 44.4,
           street: "Երևան, Զաքյան 3",
           city: "Երևան",
           title: "տուն",

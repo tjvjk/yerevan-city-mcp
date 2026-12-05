@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { Addresses } from "./addresses.js";
@@ -6,6 +7,10 @@ import { AuthenticatedClient } from "./authenticated-client.js";
 import { ShopCart } from "./cart.js";
 import { ProductSearch } from "./products.js";
 import { SessionStore } from "./session-store.js";
+
+const manifest = createRequire(import.meta.url)("../package.json") as {
+  readonly version: string;
+};
 
 /**
  * Builds the yerevan-city.am MCP server: registers every tool against a
@@ -19,7 +24,7 @@ export function buildServer(): McpServer {
 
   const server = new McpServer({
     name: "yerevan-city-mcp",
-    version: "1.0.0",
+    version: manifest.version,
   });
 
   server.registerTool(
