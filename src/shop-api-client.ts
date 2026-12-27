@@ -34,9 +34,13 @@ export class ShopApiClient {
     return this.send<T>(endpoint, "GET", undefined);
   }
 
+  async delete<T>(endpoint: string): Promise<T> {
+    return this.send<T>(endpoint, "DELETE", undefined);
+  }
+
   private async send<T>(
     endpoint: string,
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "DELETE",
     body: unknown,
   ): Promise<T> {
     const response = await fetch(`${API_BASE}${endpoint}`, {

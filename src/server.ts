@@ -4,9 +4,14 @@ import { z } from "zod";
 import { Addresses } from "./addresses.js";
 import { Auth } from "./auth.js";
 import { AuthenticatedClient } from "./authenticated-client.js";
+import { BonusCard } from "./bonus-card.js";
 import { ShopCart } from "./cart.js";
+import { Favorites } from "./favorites.js";
 import { ProductSearch } from "./products.js";
+import { RepeatOrder } from "./repeat-order.js";
+import { SavedBaskets } from "./saved-baskets.js";
 import { SessionStore } from "./session-store.js";
+import { StorePayments } from "./store-payments.js";
 
 const manifest = createRequire(import.meta.url)("../package.json") as {
   readonly version: string;
@@ -196,6 +201,135 @@ export function buildServer(): McpServer {
       const session = await authenticated.session();
       const cart = await new ShopCart(client, session).contents(addressId);
       return textResult(JSON.stringify(cart, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "list_favorites",
+    {
+      description:
+        "List the user's favorite products on yerevan-city.am, one page at a time. Favorites are a strong signal of what the user actually buys — prefer them when choosing between alternatives.",
+      inputSchema: {
+        page: z.number().int().min(1).default(1),
+      },
+    },
+    async ({ page }) => {
+      const client = await authenticated.client();
+      const result = await new Favorites(client).page(page);
+      return textResult(JSON.stringify(result, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "add_favorite",
+    {
+      description: "Add a product to the user's favorites on yerevan-city.am.",
+      inputSchema: {
+        productId: z.number().int(),
+      },
+    },
+    async ({ productId }) => {
+      const client = await authenticated.client();
+      await new Favorites(client).add(productId);
+      return textResult(`Product ${productId} added to favorites`);
+    },
+  );
+
+  server.registerTool(
+    "remove_favorite",
+    {
+      description:
+        "Remove a product from the user's favorites on yerevan-city.am.",
+      inputSchema: {
+        productId: z.number().int(),
+      },
+    },
+    async ({ productId }) => {
+      const client = await authenticated.client();
+      await new Favorites(client).remove(productId);
+      return textResult(`Product ${productId} removed from favorites`);
+    },
+  );
+
+  server.registerTool(
+    "get_bonus_info",
+    {
+      description:
+        "Show the loyalty card's bonus balance, this month's spending and loyalty level on yerevan-city.am. Read-only.",
+      inputSchema: {},
+    },
+    async () => {
+      const client = await authenticated.client();
+      const info = await new BonusCard(client).info();
+      return textResult(JSON.stringify(info, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "get_payment_methods",
+    {
+      description:
+        "List the payment methods yerevan-city.am currently accepts, optionally filtered by scenario (all orders, in-store offline, marketplace, tickets). Informational only — this server never takes payments; checkout and payment always stay with the user.",
+      inputSchema: {
+        scenario: z
+          .enum(["all", "offline", "marketplace", "tickets"])
+          .default("all"),
+      },
+    },
+    async ({ scenario }) => {
+      const client = await authenticated.client();
+      const methods = await new StorePayments(client).list(scenario);
+      return textResult(JSON.stringify(methods, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "repeat_order",
+    {
+      description:
+        "Refill the current cart with the items of one of the user's past orders — an online delivery order by its numeric orderId, or an in-store/pickup order by its offlineOrderId (RO-number) plus the createdOn date it was placed with. Adds every item through the same path as add_to_cart, then removes anything the API flags as missing so unusable items don't sit in the cart. Never places an order and never pays — building the cart is the whole job; report totalPrice/deliveryFee and any removedMissing ids to the user afterwards.",
+      inputSchema: {
+        orderId: z.number().int().optional(),
+        offlineOrderId: z.string().optional(),
+        createdOn: z
+          .string()
+          .optional()
+          .describe("Creation date YYYY-MM-DD of the offline order"),
+        addressId: z
+          .number()
+          .int()
+          .optional()
+          .describe(
+            "Delivery address id from list_addresses, defaults to the account's default address",
+          ),
+      },
+    },
+    async ({ orderId, offlineOrderId, createdOn, addressId }) => {
+      const client = await authenticated.client();
+      const session = await authenticated.session();
+      const result = await new RepeatOrder(client, session).run({
+        orderId,
+        offlineOrderId,
+        createdOn,
+        addressId,
+      });
+      return textResult(JSON.stringify(result, null, 2));
+    },
+  );
+
+  server.registerTool(
+    "list_saved_baskets",
+    {
+      description:
+        "List the shopping baskets saved on the user's yerevan-city.am account (envelope-level information). Creating and loading saved baskets isn't exposed yet — their request shapes haven't been confirmed against real data.",
+      inputSchema: {
+        page: z.number().int().min(1).default(1),
+      },
+    },
+    async ({ page }) => {
+      const client = await authenticated.client();
+      const result = await new SavedBaskets(client).page(page);
+      return textResult(JSON.stringify(result, null, 2));
     },
   );
 

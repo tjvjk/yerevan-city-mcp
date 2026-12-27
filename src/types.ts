@@ -61,3 +61,67 @@ export interface Cart {
   items: CartItem[];
   address: CartAddress | null;
 }
+
+export interface FavoriteProduct {
+  id: number;
+  name: string;
+  price: number;
+  discountedPrice: number;
+  discountPercent: number;
+  isKilogram: boolean;
+  minimumWeight: number | null;
+  weightStep: number | null;
+  categoryName: string | null;
+  photo: string;
+}
+
+export interface FavoritesPage {
+  pageCount: number;
+  items: FavoriteProduct[];
+}
+
+export interface BonusCardInfo {
+  cardNumber: string;
+  balance: number;
+  monthAmount: number;
+  loyaltyLevel: number;
+  loyaltyStep: number;
+  bonusCardType: number;
+  status: number;
+  ownerCardNumber: string | null;
+  cardNumberPrefix: string | null;
+  isBonusActive: boolean;
+}
+
+export type PaymentScenario = "all" | "offline" | "marketplace" | "tickets";
+
+export interface PaymentMethodSetting {
+  id: number;
+  name: string;
+  isActive: boolean;
+  position: number;
+  logo: string;
+  alertText: string;
+  paymentMethod: number | null;
+}
+
+export interface SavedBasketsPage {
+  pageCount: number;
+  itemCount: number;
+  baskets: Record<string, unknown>[];
+}
+
+export interface RepeatOrderAddedItem {
+  id: number;
+  name: string;
+  count?: number;
+  grams?: number;
+}
+
+export interface RepeatOrderResult {
+  source: { onlineOrderId: number | null; offlineOrderId: string | null };
+  added: RepeatOrderAddedItem[];
+  removedMissing: number[];
+  cartTotalPrice: number;
+  cartDeliveryFee: number;
+}
